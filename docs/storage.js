@@ -2,7 +2,7 @@ const CLOUD_CFG_KEY = 'rtmart_bd_github_cloud_v1';
 const LOCAL_STATE_KEY = 'rtmart_bd_local_state_v1';
 
 export const DEFAULT_CLOUD_CONFIG = {
-  owner: 'jayceww123',
+  owner: 'weiwu7593-a11y',
   repo: 'rtmart-bd-data',
   path: 'workspace.json',
   branch: 'main',
