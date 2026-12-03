@@ -45,10 +45,8 @@ const bundledScript = `(() => {\n'use strict';\n${modelJs}\n\n${storageJs}\n\n${
 
 const standaloneHtml = html
   .replace('<link rel="stylesheet" href="./style.css">', `<style>\n${css}\n</style>`)
-  .replace(
-    '<script type="module" src="./app.js"></script>',
-    `<script>\n${bundledScript}\n</script>`
-  );
+  .replace('<script type="module" src="./app.js"></script>\n', '')
+  .replace('</body>', `<script>\n${bundledScript}\n</script>\n</body>`);
 
 const standaloneTargets = [
   '/Users/mac2026/Desktop/大润发物流BD财务BP工作台.html',
