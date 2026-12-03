@@ -19,7 +19,8 @@ export const empty = () => ({records:[],cases:[],mappings:[],plans:[],snapshots:
 export const validMonth = month => /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
 export function validateRecord(r) {
   if (!validMonth(r.month) || !r.region?.trim() || !r.warehouse?.trim() || [r.region,r.warehouse].some(v=>v.includes('\x1f')) || !businesses.includes(r.business) || !types.includes(r.type)) return '年月、区域、仓库、业务和数据类型必须有效';
-  if (moneyFields.some(field=>r[field]!=null && !Number.isFinite(r[field]))) return '数值字段格式无效';
+  if (r.recordScope && (r.recordScope !== 'BD填报明细' || !bdItems.slice(1).includes(r.business))) return 'BD填报明细仅支持具体增值业务';
+  if ([...moneyFields, 'reportedProfit'].some(field=>r[field]!=null && !Number.isFinite(r[field]))) return '数值字段格式无效';
   if (r.revenue==null) return '请填写收入，零收入请填 0';
   if (['boxes','orders','fulfilled'].some(field=>r[field]!=null && (!Number.isInteger(r[field]) || r[field]<0))) return '箱量及单量须为非负整数';
   if (r.fulfilled!=null && r.orders!=null && r.fulfilled>r.orders) return '履约单量超过应履约单量';
@@ -28,7 +29,10 @@ export function validateRecord(r) {
 export function totals(rows) {
   const fields = Object.fromEntries(moneyFields.map(f=>[f,rows.length && rows.every(r=>r[f]!=null) ? rows.reduce((s,r)=>s+r[f],0):null]));
   const {revenue,cost,expense,fulfilled,orders,boxes} = fields;
-  const profit = [revenue,cost,expense].some(v=>v==null) ? null : revenue-cost-expense;
+  const profits = rows.map(r => r.reportedProfit ?? (
+    [r.revenue, r.cost, r.expense].some(v => v == null) ? null : r.revenue - r.cost - r.expense
+  ));
+  const profit = profits.length && profits.every(v => v != null) ? profits.reduce((s, v) => s + v, 0) : null;
   return {...fields,profit,margin:rate(profit,revenue),expenseRate:rate(expense,revenue),fulfillment:rate(fulfilled,orders),boxCost:boxes && cost!=null ? cost/boxes : null,count:rows.length};
 }
 export function sample() {
@@ -64,8 +68,8 @@ export function readCSV(text) {
   if(row.length || field) rows.push([...row,field.replace(/\r$/,'')]);
   return rows;
 }
-export const columns = ['month','region','warehouse','business','type',...moneyFields,...evidenceFields,'status'];
-export const headings = ['月份','区域','仓库','业务类型','数据类型','收入','成本','费用','箱量','应履约单量','实际履约单量','来源','口径','证据','当前结论','风险','待确认事项','下一步动作','状态'];
+export const columns = ['month','region','warehouse','business','type',...moneyFields,...evidenceFields,'status','recordScope','reportedProfit'];
+export const headings = ['月份','区域','仓库','业务类型','数据类型','收入','成本','费用','箱量','应履约单量','实际履约单量','来源','口径','证据','当前结论','风险','待确认事项','下一步动作','状态','数据口径层级','管报税前利润'];
 export function importRecords(text) {
   const [header,...lines] = readCSV(text.replace(/^\uFEFF/,''));
   if (!header) throw Error('CSV 没有表头');
@@ -75,7 +79,7 @@ export function importRecords(text) {
   return lines.flatMap((values,i)=>{
     if(!values.some(v=>v.trim())) return [];
     const r=Object.fromEntries(columns.map((k,j)=>[k,(values[indices[j]]??'').trim()]));
-    for (const k of moneyFields) r[k]=n(r[k]);
+    for (const k of [...moneyFields,'reportedProfit']) r[k]=n(r[k]);
     const issue=validateRecord(r);
     if(issue) throw Error('第 '+(i+2)+' 行：'+issue);
     if(seen.has(key(r))) throw Error('第 '+(i+2)+' 行：同一月份、仓库、业务和数据类型重复');

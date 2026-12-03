@@ -142,7 +142,9 @@ const panel = (title, sub, body, extra = '') =>
   `<section class="panel"><div class="panel-head"><div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${extra}</div>${body}</section>`;
 
 function matches(r, { month = filter.month, business = filter.business, type = filter.type } = {}) {
-  return (!month || r.month === month) && (!type || r.type === type) &&
+  const detail = r.recordScope === 'BD填报明细';
+  const detailSelected = business && business !== 'BD' && bdItems.includes(business);
+  return (!detail || detailSelected) && (!month || r.month === month) && (!type || r.type === type) &&
     (!filter.region || r.region === filter.region) && (!filter.warehouse || r.warehouse === filter.warehouse) &&
     (!business || (business === 'BD' ? bdItems.includes(r.business) : business === r.business));
 }
@@ -536,7 +538,7 @@ function bd() {
   });
   return panel(
     'BD 子业务损益',
-    '金额为万元，单箱成本为元/箱。',
+    '金额为万元，单箱成本为元/箱。标记为 BD 填报明细的数据按子业务展示，不与总览 BD 汇总重复叠加。',
     table([
       { label: 'BD 子业务' }, { label: '收入(万)', num: true }, { label: '利润(万)', num: true },
       { label: '利润率', num: true }, { label: '单箱成本(元)', num: true }, { label: '利润环比', num: true },
@@ -936,7 +938,7 @@ function workerAuthModal() {
 
   const body = `
     <p class="helper">首次在当前浏览器打开需输入工作台访问口令。验证通过后自动保持 30 天登录态，直接读写 Cloudflare D1 云端数据库。</p>
-    <div style="margin-top:12px">
+    <div>
       ${field('访问口令', input('password', '', 'password', 'placeholder="请输入访问口令" autocomplete="current-password" required autofocus'))}
     </div>`;
   modal('输入工作台访问口令', body, async f => {
@@ -1036,6 +1038,7 @@ function recordForm(index) {
       ${field('数据口径', select('type', r.type, types))}
       ${field('核实状态', select('status', r.status, ['待核实', '已核实']))}
       ${moneyFields.map((k, i) => field(labels[k] + (i < 3 ? '（元）' : ''), input(k, r[k], 'number', i < 3 ? 'step="0.01" ' + (i === 0 ? 'required' : '') : 'min="0" step="1"'))).join('')}
+      ${field('管报税前利润（元）', input('reportedProfit', r.reportedProfit, 'number', 'step="0.01"'))}
     </div>
     <details class="form-fold" ${hasAudit ? 'open' : ''}>
       <summary>数据来源、口径依据与核实结论（已核实必填）</summary>
@@ -1044,6 +1047,8 @@ function recordForm(index) {
     async f => {
       for (const k of ['region', 'warehouse', ...evidenceFields]) f[k] = (f[k] || '').trim();
       for (const k of moneyFields) f[k] = n(f[k]);
+      f.recordScope = old?.recordScope || '';
+      f.reportedProfit = n(f.reportedProfit);
       const issue = validateRecord(f);
       if (issue) throw Error(issue);
       requireEvidence(f);
