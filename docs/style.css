@@ -412,6 +412,7 @@ input, select, textarea {
 }
 
 select {
+  -webkit-appearance: none;
   appearance: none;
   padding-right: 26px;
   background-image:
@@ -445,13 +446,15 @@ textarea { resize: vertical; }
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .metric-label {
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   color: var(--muted);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .metric strong {
