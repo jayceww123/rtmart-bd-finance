@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="大润发物流 BD 财务BP互动经营分析工作台">
+<title>大润发物流 · BD 财务BP工作台</title>
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar" aria-label="主导航">
+    <a href="#overview" class="brand">
+      <span class="mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-6"/></svg>
+      </span>
+      <span><strong>大润发物流</strong><small>BD 财务 BP 驾驶舱</small></span>
+    </a>
+    <nav aria-label="工作区" id="nav"></nav>
+    <div class="sidefoot">
+      <div class="mode-line"><span class="status-dot" id="mode-dot"></span><span id="mode-label">本地暂存模式</span></div>
+      <button type="button" class="sidefoot-btn" data-action="cloud-config">配置 GitHub 云端同步</button>
+    </div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="crumb-root">财务 BP</span>
+        <span class="slash">/</span>
+        <strong id="crumb">经营总览</strong>
+        <span id="demo-pill" class="demo-pill" hidden>
+          示例模式
+          <button type="button" class="pill-btn" data-action="blank">清空示例</button>
+        </span>
+      </div>
+      <div class="topbar-right">
+        <button type="button" id="sync-btn" class="sync-btn" data-action="cloud-config" title="点击查看或配置云端同步">
+          <span class="sync-dot" aria-hidden="true"></span>
+          <span id="sync">正在初始化</span>
+        </button>
+      </div>
+    </header>
+    <main id="main"></main>
+  </div>
+</div>
+<dialog id="dialog" closedby="any" aria-labelledby="dialog-title"></dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<noscript>请启用 JavaScript 后使用经营分析工作台。</noscript>
+</body>
+</html>
