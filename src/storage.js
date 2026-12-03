@@ -185,55 +185,87 @@ export function saveLocalWorkspace({ revision = 0, state }) {
   return { revision: nextRevision, updatedAt };
 }
 
-function canUseWorkerApi() {
+export function isWorkerOrigin() {
   if (typeof location === 'undefined') return false;
   if (!location.protocol.startsWith('http')) return false;
   if (location.hostname.endsWith('.github.io')) return false;
   return true;
 }
 
+export async function loginWorker(password) {
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.message || '访问口令验证失败');
+  }
+  return true;
+}
+
+export async function logoutWorker() {
+  await fetch('/api/auth/logout', {
+    method: 'POST',
+    credentials: 'same-origin'
+  }).catch(() => {});
+}
+
 export async function loadInitialWorkspace() {
   const cfg = getCloudConfig();
+  if (isWorkerOrigin()) {
+    const response = await fetch('/api/state', {
+      cache: 'no-store',
+      credentials: 'same-origin'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 401) {
+      return { mode: 'worker-locked', cfg, revision: 0, sha: null, state: null, updatedAt: null };
+    }
+    if (!response.ok) {
+      throw new Error(data?.message || '云端数据读取失败');
+    }
+    return {
+      mode: 'worker',
+      cfg,
+      revision: data.revision ?? 0,
+      sha: null,
+      state: data.state ?? null,
+      updatedAt: null
+    };
+  }
   if (hasCloudToken(cfg)) {
     const remote = await loadFromGitHub(cfg);
     return { mode: 'github', cfg, ...remote };
-  }
-  if (canUseWorkerApi()) {
-    try {
-      const response = await fetch('/api/state', { cache: 'no-store' });
-      const data = await response.json();
-      if (response.ok) {
-        return {
-          mode: 'worker',
-          cfg,
-          revision: data.revision ?? 0,
-          sha: null,
-          state: data.state ?? null,
-          updatedAt: null
-        };
-      }
-    } catch {}
   }
   const local = loadLocalWorkspace();
   return { mode: 'local', cfg, ...local, sha: null };
 }
 
 export async function saveWorkspaceState({ mode, cfg, revision, sha, state, message }) {
-  if (mode === 'github') {
-    const saved = await saveToGitHub(cfg, { revision, sha, state, message });
-    // Keep a local mirror copy for resilience
-    try { saveLocalWorkspace({ revision: saved.revision - 1, state }); } catch {}
-    return { mode: 'github', ...saved };
+  if (mode === 'worker-locked') {
+    throw new Error('请先输入访问口令登录云端工作台');
   }
   if (mode === 'worker') {
     const response = await fetch('/api/state', {
       method: 'PUT',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ revision, state })
     });
-    const result = await response.json();
+    const result = await response.json().catch(() => ({}));
+    if (response.status === 401) {
+      throw new Error('登录态已过期，请重新输入访问口令');
+    }
     if (!response.ok) throw new Error(result.message || '云端保存失败');
     return { mode: 'worker', revision: result.revision, sha: null, updatedAt: new Date().toISOString() };
+  }
+  if (mode === 'github') {
+    const saved = await saveToGitHub(cfg, { revision, sha, state, message });
+    try { saveLocalWorkspace({ revision: saved.revision - 1, state }); } catch {}
+    return { mode: 'github', ...saved };
   }
   const local = saveLocalWorkspace({ revision, state });
   return { mode: 'local', ...local, sha: null };

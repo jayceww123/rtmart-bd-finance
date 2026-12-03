@@ -5,7 +5,8 @@ import {
 } from './model.js';
 import {
   DEFAULT_CLOUD_CONFIG, getCloudConfig, setCloudConfig, clearCloudConfig,
-  hasCloudToken, loadFromGitHub, loadInitialWorkspace, saveWorkspaceState
+  hasCloudToken, loadFromGitHub, loadInitialWorkspace, saveWorkspaceState,
+  loginWorker, logoutWorker
 } from './storage.js';
 
 const icons = {
@@ -165,14 +166,21 @@ function updateSyncUi(message, stateKind = '') {
   const syncBtn = $('sync-btn');
   const dot = $('mode-dot');
   const modeLabel = $('mode-label');
+  const modeBtn = document.querySelector('.sidefoot-btn');
   syncBtn.className = 'sync-btn' + (stateKind === 'cloud' ? ' is-cloud' : stateKind === 'error' ? ' is-error' : '');
   dot.className = 'status-dot' + (stateKind === 'cloud' ? ' cloud' : stateKind === 'error' ? ' error' : '');
   if (storageMode === 'github') {
     modeLabel.textContent = `GitHub 私有库 · ${cloudConfig.repo}`;
+    if (modeBtn) modeBtn.textContent = '配置 GitHub 云端同步';
   } else if (storageMode === 'worker') {
-    modeLabel.textContent = 'Worker D1 云端模式';
+    modeLabel.textContent = 'Cloudflare D1 数据库';
+    if (modeBtn) modeBtn.textContent = '云端账号与同步';
+  } else if (storageMode === 'worker-locked') {
+    modeLabel.textContent = 'Cloudflare D1 · 待登录';
+    if (modeBtn) modeBtn.textContent = '输入访问口令';
   } else {
     modeLabel.textContent = '本地暂存模式';
+    if (modeBtn) modeBtn.textContent = '配置 GitHub 云端同步';
   }
 }
 
@@ -191,7 +199,10 @@ async function load() {
     if (storageMode === 'github') {
       updateSyncUi(demo ? 'GitHub 云端已连接 · 演示模式' : `GitHub 云端已同步 (v${revision})`, 'cloud');
     } else if (storageMode === 'worker') {
-      updateSyncUi(demo ? '云端已连接 · 演示模式' : `云端已同步 (v${revision})`, 'cloud');
+      updateSyncUi(demo ? 'Cloudflare D1 已连接 · 演示模式' : `Cloudflare D1 已同步 (v${revision})`, 'cloud');
+    } else if (storageMode === 'worker-locked') {
+      updateSyncUi('点击输入访问口令登录', '');
+      setTimeout(() => { if (storageMode === 'worker-locked' && !dialog.open) workerAuthModal(); }, 60);
     } else {
       updateSyncUi(demo ? '本地演示 · 点击连接 GitHub 云端' : `本地已保存 (v${revision})`, '');
     }
@@ -209,6 +220,11 @@ async function load() {
 async function change(next, message, showDemo = false) {
   if (!ready || saving) {
     notify('请等待同步初始化或上一次保存完成');
+    return false;
+  }
+  if (storageMode === 'worker-locked') {
+    notify('请先输入访问口令登录云端后再保存');
+    workerAuthModal();
     return false;
   }
   saving = true;
@@ -230,8 +246,8 @@ async function change(next, message, showDemo = false) {
       updateSyncUi(`GitHub 云端已同步 (v${revision})`, 'cloud');
       notify(`${message}（已同步至 GitHub 私有库）`);
     } else if (storageMode === 'worker') {
-      updateSyncUi(`云端已同步 (v${revision})`, 'cloud');
-      notify(message);
+      updateSyncUi(`Cloudflare D1 已同步 (v${revision})`, 'cloud');
+      notify(`${message}（已写入 Cloudflare D1）`);
     } else {
       updateSyncUi(`本地已保存 (v${revision})`, '');
       notify(`${message}（当前为本地保存，可连接 GitHub 跨设备同步）`);
@@ -779,16 +795,28 @@ function report() {
 }
 
 function history() {
-  const cloudBanner = panel(
-    'GitHub 私有仓库云端同步状态',
-    storageMode === 'github'
-      ? `已连接私有库 ${cloudConfig.owner}/${cloudConfig.repo}（分支 ${cloudConfig.branch} · 文件 ${cloudConfig.path}），当前云端版本 v${revision}。`
-      : '当前尚未配置 GitHub Token，修改内容暂存于当前浏览器本地。连接你的私有仓库后即可多设备云端同步。',
-    actions(
-      button(storageMode === 'github' ? '管理云端配置 / 手动同步' : '连接 GitHub 私有仓库', 'cloud-config', 'primary'),
-      button('导出开发任务清单', 'goto:tasks', '')
-    )
-  );
+  const isCf = storageMode === 'worker' || storageMode === 'worker-locked';
+  const cloudBanner = isCf
+    ? panel(
+        'Cloudflare D1 云端存储状态',
+        storageMode === 'worker'
+          ? `已登录并连接 Cloudflare D1 数据库，当前云端版本 v${revision}。换设备或换浏览器只需输入同一口令即可同步。`
+          : '当前处于待登录状态，输入访问口令后即可读取与保存 Cloudflare D1 云端数据。',
+        actions(
+          button(storageMode === 'worker' ? '同步管理 / 退出登录' : '输入访问口令', 'cloud-config', 'primary'),
+          button('导出开发任务清单', 'goto:tasks', '')
+        )
+      )
+    : panel(
+        'GitHub 私有仓库云端同步状态',
+        storageMode === 'github'
+          ? `已连接私有库 ${cloudConfig.owner}/${cloudConfig.repo}（分支 ${cloudConfig.branch} · 文件 ${cloudConfig.path}），当前云端版本 v${revision}。`
+          : '当前尚未配置 GitHub Token，修改内容暂存于当前浏览器本地。连接你的私有仓库后即可多设备云端同步。',
+        actions(
+          button(storageMode === 'github' ? '管理云端配置 / 手动同步' : '连接 GitHub 私有仓库', 'cloud-config', 'primary'),
+          button('导出开发任务清单', 'goto:tasks', '')
+        )
+      );
   return cloudBanner + panel(
     '历史快照列表',
     '手动快照和恢复前自动备份均保留在工作台数据中。',
@@ -889,7 +917,41 @@ function modal(title, body, onSubmit, submit = '保存', extraFooter = '') {
   });
 }
 
+function workerAuthModal() {
+  if (storageMode === 'worker') {
+    const body = `<p class="helper">已登录并连接 <strong>Cloudflare D1</strong> 数据库（当前云端版本 <code>v${revision}</code>）。每次保存经营数据、问题闭环或分摊方案都会直接写入云端，任意浏览器输入同一口令即可同步。</p>`;
+    modal(
+      'Cloudflare D1 云端同步',
+      body,
+      async () => {
+        await load();
+        notify('已从 Cloudflare D1 刷新最新数据');
+        return true;
+      },
+      '立即从云端刷新',
+      button('退出登录', 'worker-logout', 'danger')
+    );
+    return;
+  }
+
+  const body = `
+    <p class="helper">首次在当前浏览器打开需输入工作台访问口令。验证通过后自动保持 30 天登录态，直接读写 Cloudflare D1 云端数据库。</p>
+    <div style="margin-top:12px">
+      ${field('访问口令', input('password', '', 'password', 'placeholder="请输入访问口令" autocomplete="current-password" required autofocus'))}
+    </div>`;
+  modal('输入工作台访问口令', body, async f => {
+    await loginWorker(f.password || '');
+    await load();
+    notify('已连接 Cloudflare D1 云端工作台');
+    return true;
+  }, '登录并同步云端');
+}
+
 function cloudConfigModal() {
+  if (storageMode === 'worker' || storageMode === 'worker-locked') {
+    workerAuthModal();
+    return;
+  }
   const cfg = getCloudConfig();
   const hasToken = hasCloudToken(cfg);
   const body = `
@@ -1192,6 +1254,13 @@ document.addEventListener('click', event => {
     case 'ovtab': overviewTab = arg; render(); break;
     case 'reset-filter': Object.assign(filter, defaultFilter()); render(); break;
     case 'cloud-config': cloudConfigModal(); break;
+    case 'worker-logout':
+      logoutWorker().then(() => {
+        dialog.close();
+        load();
+        notify('已退出登录');
+      });
+      break;
     case 'cloud-disconnect':
       cloudConfig = clearCloudConfig();
       storageMode = 'local';

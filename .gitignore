@@ -1,4 +1,5 @@
 dist/
 .openai/
+.cloudflare/
 .DS_Store
 node_modules/
